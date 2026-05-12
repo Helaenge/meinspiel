@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Smasher - Pro Levels</title>
+    <style>
+        body { margin: 0; background: #0a0a0a; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; color: white; font-family: 'Arial Black', sans-serif; overflow: hidden; }
+        canvas { border: 4px solid #333; box-shadow: 0 0 30px rgba(255, 0, 123, 0.3); background: #000; cursor: none; }
+        .stats { display: flex; gap: 50px; margin-bottom: 10px; font-size: 20px; color: #00f2ff; text-shadow: 0 0 10px #00f2ff; }
+        #speedMsg { position: absolute; top: 20%; font-size: 40px; color: #ff007b; display: none; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div class="stats">
+        <div>SCORE: <span id="score">0</span></div>
+        <div>LEVEL: <span id="level">1</span></div>
+    </div>
+    <div id="speedMsg">SPEED UP! ⚡</div>
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const scoreDisplay = document.getElementById("score");
+        const levelDisplay = document.getElementById("level");
+        const speedMsg = document.getElementById("speedMsg");
+
+        canvas.width = 800; canvas.height = 500;
+
+        // Spiel-Status
+        let score = 0;
+        let level = 1;
+        let gameRunning = false;
+        let speedCheckpoint = 100;
+
+        const paddle = { width: 120, height: 15, x: 340, color: "#00f2ff" };
+        const ball = { x: 400, y: 450, radius: 8, dx: 4, dy: -4, baseSpeed: 7 };
+
+        // Bricks
+        let bricks = [];
+        const cols = 8; const rows = 5;
+        const bWidth = 85; const bHeight = 25; const bPadding = 10;
+        const bTop = 50; const bLeft = 25;
+
+        function initBricks() {
+            let activeBricks = 0;
+            for (let c = 0; c < cols; c++) {
+                bricks[c] = [];
+                for (let r = 0; r < rows; r++) {
+                    bricks[c][r] = { x: 0, y: 0, status: 1, color: `hsl(${(level * 40 + r * 30) % 360}, 100%, 50%)` };
+                    activeBricks++;
+                }
+            }
+            return activeBricks;
+        }
+
+        let remainingBricks = initBricks();
+
+        // Steuerung
+        document.addEventListener("mousemove", (e) => {
+            let rect = canvas.getBoundingClientRect();
+            let relX = e.clientX - rect.left;
+            if (relX > 0 && relX < canvas.width) paddle.x = relX - paddle.width / 2;
+        });
+
+        canvas.addEventListener("click", () => { if (!gameRunning) { gameRunning = true; requestAnimationFrame(draw); } });
+
+        function nextLevel() {
+            level++;
+            levelDisplay.innerText = level;
+            ball.baseSpeed += 1; // Level wird generell schneller
+            resetBall();
+            remainingBricks = initBricks();
+        }
+
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height - 50;
+            ball.dx = ball.baseSpeed * (Math.random() > 0.5 ? 1 : -1);
+            ball.dy = -ball.baseSpeed;
+        }
+
+        function checkSpeedBoost() {
+            if (score >= speedCheckpoint) {
+                ball.dx *= 1.5;
+                ball.dy *= 1.5;
+                speedCheckpoint += 100;
+                
+                // Visuelles Feedback
+                speedMsg.style.display = "block";
+                setTimeout(() => speedMsg.style.display = "none", 1000);
+            }
+        }
+
+        function draw() {
+            if (!gameRunning) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Bricks zeichnen & Kollision
+            for (let c = 0; c < cols; c++) {
+                for (let r = 0; r < rows; r++) {
+                    let b = bricks[c][r];
+                    if (b.status === 1) {
+                        let bx = c * (bWidth + bPadding) + bLeft;
+                        let by = r * (bHeight + bPadding) + bTop;
+                        b.x = bx; b.y = by;
+
+                        if (ball.x > bx && ball.x < bx + bWidth && ball.y > by && ball.y < by + bHeight) {
+                            ball.dy = -ball.dy;
+                            b.status = 0;
+                            score += 10;
+                            scoreDisplay.innerText = score;
+                            remainingBricks--;
+                            checkSpeedBoost();
+                            if (remainingBricks <= 0) nextLevel();
+                        }
+                        ctx.fillStyle = b.color;
+                        ctx.fillRect(bx, by, bWidth, bHeight);
+                    }
+                }
+            }
+
+            // Ball-Bewegung & Wände
+            if (ball.x + ball.dx > canvas.width - ball.radius || ball.x + ball.dx < ball.radius) ball.dx = -ball.dx;
+            if (ball.y + ball.dy < ball.radius) ball.dy = -ball.dy;
+            else if (ball.y + ball.dy > canvas.height - ball.radius - 10) {
+                if (ball.x > paddle.x && ball.x < paddle.x + paddle.width) {
+                    let hit = (ball.x - (paddle.x + paddle.width / 2)) / (paddle.width / 2);
+                    ball.dx = hit * ball.baseSpeed * 1.5;
+                    ball.dy = -ball.dy;
+                } else {
+                    alert("GAME OVER! Score: " + score);
+                    document.location.reload();
+                    return;
+                }
+            }
+
+            // Zeichnen
+            ctx.fillStyle = paddle.color;
+            ctx.fillRect(paddle.x, canvas.height - 25, paddle.width, paddle.height);
+
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fillStyle = "#fff";
+            ctx.shadowBlur = 10; ctx.shadowColor = "#fff";
+            ctx.fill();
+            ctx.closePath();
+            ctx.shadowBlur = 0;
+
+            ball.x += ball.dx; ball.y += ball.dy;
+            requestAnimationFrame(draw);
+        }
+
+        // Start-Screen
+        ctx.fillStyle = "#00f2ff"; ctx.font = "40px Arial"; ctx.textAlign = "center";
+        ctx.fillText("KLICKEN ZUM STARTEN", canvas.width/2, canvas.height/2);
+    </script>
+</body>
+</html>
